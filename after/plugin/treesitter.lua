@@ -1,21 +1,29 @@
-require'nvim-treesitter.configs'.setup {
-  -- A list of parser names, or "all" (the five listed parsers should always be installed)
-  ensure_installed = { "c", "lua", "javascript", "typescript", "vim", "vimdoc", "query" },
+-- Treesitter: parsers and syntax highlighting.
+-- nvim-treesitter installs the parsers. Neovim does the highlighting.
+-- Parser installation needs the tree-sitter CLI and a C compiler.
+local treesitter = require('nvim-treesitter')
 
-  -- Install parsers synchronously (only applied to `ensure_installed`)
-  sync_install = false,
+local function start_highlighting(bufnr, lang)
+    if vim.api.nvim_buf_is_loaded(bufnr) and vim.treesitter.language.add(lang) then
+        vim.treesitter.start(bufnr, lang)
+    end
+end
 
-  -- Automatically install missing parsers when entering buffer
-  -- Recommendation: set to false if you don't have `tree-sitter` CLI installed locally
-  auto_install = true,
+-- Start treesitter highlighting when a file opens.
+-- If the parser for the language is not installed, install it first.
+vim.api.nvim_create_autocmd('FileType', {
+    callback = function(args)
+        local lang = vim.treesitter.language.get_lang(args.match)
+        if not lang then
+            return
+        end
 
-  highlight = {
-    enable = true,
-
-    -- Setting this to true will run `:h syntax` and tree-sitter at the same time.
-    -- Set this to `true` if you depend on 'syntax' being enabled (like for indentation).
-    -- Using this option may slow down your editor, and you may see some duplicate highlights.
-    -- Instead of true it can also be a list of languages
-    additional_vim_regex_highlighting = false,
-  },
-}
+        if vim.treesitter.language.add(lang) then
+            vim.treesitter.start(args.buf, lang)
+        elseif vim.list_contains(treesitter.get_available(), lang) then
+            treesitter.install(lang):await(vim.schedule_wrap(function()
+                start_highlighting(args.buf, lang)
+            end))
+        end
+    end,
+})
